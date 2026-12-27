@@ -48,3 +48,7 @@ Everything else is an error object: `{"op": "error", "message": "…"}`.
 ## License
 
 MIT (same as mikro). The Eye models it will eventually run are separate artifacts under their own licenses — weights are not code and are never bundled into this repository.
+
+## Philosophy vs. prior art
+
+See `docs/POSITIONING.md`. Short version: tiny-vllm is a general LLM serving stack in C++/CUDA — bigger problem, bigger stack. mikroinfer is encoder-embeddings inference with **zero dependencies**, a ≤150 KB binary, CPU-first reach, and a correctness gate (twin-diff vs the MLX reference). We are deliberately not a chat server; we are the part of an LLM you can ship in a cloud that fits on a Raspberry Pi.

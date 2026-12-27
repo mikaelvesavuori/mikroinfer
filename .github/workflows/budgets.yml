@@ -1,0 +1,24 @@
+name: build
+on:
+  push:
+  pull_request:
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: make check
+      - name: size budgets (500 LOC engine ceiling for scaffold; raise to 1500 as kernels land)
+        run: |
+          loc=$(wc -l src/*.c | tail -1 | awk '{print $1}')
+          echo "engine LOC: $loc"
+          [ "$loc" -le 500 ] || { echo "LOC budget exceeded"; exit 1; }
+          bytes=$(stat -c%s build/mikroinfer 2>/dev/null || stat -f%z build/mikroinfer)
+          echo "binary bytes: $bytes"
+          [ "$bytes" -le 153600 ] || { echo "binary budget exceeded"; exit 1; }
+          # zero third-party includes
+          ! grep -REn '#include\s*[<"][^>"]+\.(h|hpp)>?\s*' src/ | grep -vE '#include\s*<(stdio|stdlib|string|stdint|stddef|math|limits|errno)\.h>'
