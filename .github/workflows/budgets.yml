@@ -12,13 +12,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make check
-      - name: size budgets (500 LOC engine ceiling for scaffold; raise to 1500 as kernels land)
+      - name: size budgets (v0.2.0: JSON+safetensors+cache+batch+int8+protocol; gate 2500 LOC)
         run: |
           loc=$(wc -l src/*.c | tail -1 | awk '{print $1}')
           echo "engine LOC: $loc"
-          [ "$loc" -le 500 ] || { echo "LOC budget exceeded"; exit 1; }
+          [ "$loc" -le 2500 ] || { echo "LOC budget exceeded"; exit 1; }
           bytes=$(stat -c%s build/mikroinfer 2>/dev/null || stat -f%z build/mikroinfer)
           echo "binary bytes: $bytes"
           [ "$bytes" -le 153600 ] || { echo "binary budget exceeded"; exit 1; }
-          # zero third-party includes
-          ! grep -REn '#include\s*[<"][^>"]+\.(h|hpp)>?\s*' src/ | grep -vE '#include\s*<(stdio|stdlib|string|stdint|stddef|math|limits|errno)\.h>'
+          # zero third-party includes (libc/POSIX/Apple-SIMD + first-party headers only)
+          bad=$(grep -REnho '#include[[:space:]]*[<"][^>"]+[>"]' src/ \
+            | sed -E 's/.*include[[:space:]]*[<"]//; s/[>"]$//' \
+            | sort | uniq \
+            | grep -vE '^(stdio|stdlib|string|stdint|stddef|math|limits|errno|fcntl|unistd|time|sys/mman|sys/stat|sys/utsname|sys/sysctl|arm_neon)\.h$|^(json|utf8|sft|artifact|model|bpe|cache)\.h$|^unicode_ranges\.inc$' || true)
+          [ -z "$bad" ] || { echo "disallowed includes: $bad"; exit 1; }
+          # no network/escape-hatch syscalls in the engine
+          ! grep -REin 'socket[[:space:]]*\(|connect[[:space:]]*\(|curl' src/

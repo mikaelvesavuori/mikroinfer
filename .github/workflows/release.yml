@@ -1,0 +1,200 @@
+name: Release
+
+# Tag-triggered release lane (mirror of mikro's release.yml): runs only on
+# the annotated vX.Y.Z tag — never on plain pushes or PRs. The branch CI for
+# the same sha is the gate (build.yml); the upload jobs need it to have
+# already run green on main before this tag was cut.
+#
+# What ships:
+#   mikroinfer_X.Y.Z_x86_64          linux x86_64, statically linked (glibc -static)
+#   mikroinfer_X.Y.Z_aarch64         linux arm64, statically linked (cross gcc-aarch64-linux-gnu)
+#   mikroinfer_X.Y.Z_macos_arm64     native macOS arm64 (no static claim — libSystem)
+#   .gz twins of all three + mikroinfer_latest_* copies
+#   mikroinfer_X.Y.Z_SHA256SUMS.txt        (linux lane)
+#   mikroinfer_X.Y.Z_macos_SHA256SUMS.txt  (macos lane)
+#
+# The download host (releases.mikrosuite.com) is a Cloudflare R2 bucket; the
+# object keys are the file names. Uploads authenticate with the
+# CLOUDFLARE_API_TOKEN secret; the bucket name comes from the
+# CLOUDFLARE_R2_BUCKET_NAME repo variable (same as mikro). The GitHub
+# release page job is the one with contents: write.
+#
+# NOTE: the first release (v0.2.0) is not cut yet. Cutting the tag is the
+# release; the Core manifest's per-platform pins are baked from the
+# SHA256SUMS.txt files afterwards (see EYE_MANIFEST.engine in molnos-core).
+permissions:
+  contents: read
+  actions: read
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract version from tag
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version: $VERSION"
+
+      - name: Install cross toolchain (aarch64)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+
+      - name: Build x86_64 (static)
+        run: |
+          make
+          cp build/mikroinfer "mikroinfer_${{ steps.version.outputs.version }}_x86_64"
+
+      - name: Build aarch64 (static, cross)
+        run: |
+          make clean
+          make CC=aarch64-linux-gnu-gcc
+          cp build/mikroinfer "mikroinfer_${{ steps.version.outputs.version }}_aarch64.raw"
+          aarch64-linux-gnu-strip "mikroinfer_${{ steps.version.outputs.version }}_aarch64.raw"
+          mv "mikroinfer_${{ steps.version.outputs.version }}_aarch64.raw" "mikroinfer_${{ steps.version.outputs.version }}_aarch64"
+
+      - name: Smoke test x86_64 (version op)
+        run: |
+          printf '{"op":"version"}\n' | ./build/mikroinfer | grep -q "\"version\":\"${{ steps.version.outputs.version }}\""
+
+      - name: Artifact sanity (both statically linked)
+        run: |
+          file mikroinfer_*_x86_64 mikroinfer_*_aarch64
+          file mikroinfer_*_x86_64 | grep -q "x86-64.*statically linked"
+          file mikroinfer_*_aarch64 | grep -q "ARM aarch64.*statically linked"
+        # note: aarch64 cross strip runs above; x86_64 strip below
+
+      - name: Strip x86_64
+        run: strip mikroinfer_*_x86_64
+
+      - name: Stage the release objects (versioned + latest) + SHA256SUMS
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir release
+          mv mikroinfer_${VERSION}_x86_64 mikroinfer_${VERSION}_aarch64 release/
+          cd release
+          gzip -9 -k mikroinfer_${VERSION}_x86_64
+          gzip -9 -k mikroinfer_${VERSION}_aarch64
+          cp mikroinfer_${VERSION}_x86_64     mikroinfer_latest_x86_64
+          cp mikroinfer_${VERSION}_x86_64.gz  mikroinfer_latest_x86_64.gz
+          cp mikroinfer_${VERSION}_aarch64    mikroinfer_latest_aarch64
+          cp mikroinfer_${VERSION}_aarch64.gz mikroinfer_latest_aarch64.gz
+          sha256sum mikroinfer_*_x86_64 mikroinfer_*_x86_64.gz mikroinfer_*_aarch64 mikroinfer_*_aarch64.gz > mikroinfer_${VERSION}_SHA256SUMS.txt
+          ls -lh
+
+      - name: Upload the linux lane as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mikroinfer-linux-release
+          path: release/*
+          retention-days: 7
+
+  macos:
+    runs-on: macos-14
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract version from tag
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Build the native deployable (arm64)
+        run: make
+
+      - name: Smoke test (version op)
+        run: |
+          make check
+          printf '{"op":"version"}\n' | ./build/mikroinfer | grep -q "\"version\":\"${{ steps.version.outputs.version }}\""
+
+      - name: Strip deployable
+        run: strip build/mikroinfer
+
+      - name: Artifact sanity (Mach-O arm64)
+        run: file build/mikroinfer | grep -q "Mach-O.*arm64"
+
+      - name: Stage the release objects (versioned + latest) + SHA256SUMS
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir release
+          cp build/mikroinfer release/mikroinfer_${VERSION}_macos_arm64
+          cd release
+          gzip -9 -k mikroinfer_${VERSION}_macos_arm64
+          cp mikroinfer_${VERSION}_macos_arm64    mikroinfer_latest_macos_arm64
+          cp mikroinfer_${VERSION}_macos_arm64.gz mikroinfer_latest_macos_arm64.gz
+          shasum -a 256 mikroinfer_*_macos_arm64 mikroinfer_*_macos_arm64.gz > mikroinfer_${VERSION}_macos_SHA256SUMS.txt
+          ls -lh
+
+      - name: Upload the macos lane as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mikroinfer-macos-release
+          path: release/*
+          retention-days: 7
+
+  publish:
+    needs: [linux, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the linux lane
+        uses: actions/download-artifact@v4
+        with:
+          name: mikroinfer-linux-release
+          path: release-linux
+
+      - name: Download the macos lane
+        uses: actions/download-artifact@v4
+        with:
+          name: mikroinfer-macos-release
+          path: release-macos
+
+      - name: Install Wrangler
+        run: npm install -g wrangler@4.177.0
+
+      - name: Upload to Cloudflare R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -e
+          for file in release-linux/* release-macos/*; do
+            echo "upload $(basename "$file")"
+            wrangler r2 object put "${{ vars.CLOUDFLARE_R2_BUCKET_NAME }}/$(basename "$file")" \
+              --file="$file" --jurisdiction=eu --remote
+          done
+
+      - name: Create the GitHub release page if missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -eu
+          TAG="$VERSION"
+          VER="${TAG#v}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "gh-release-page: $TAG already has a release page — leaving it untouched"
+            exit 0
+          fi
+          gh release create "$TAG" \
+            "release-linux/mikroinfer_${VER}_x86_64" \
+            "release-macos/mikroinfer_${VER}_macos_arm64.gz" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "Version $VER" \
+            --notes "Automated page created at tag time so 'latest release' tracks tags. Curated notes to follow — pre-release, not independently audited."

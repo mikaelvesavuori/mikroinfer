@@ -6,7 +6,7 @@ Status: honest comparison vs two reference points, 2026-12-27.
 
 **tiny-vllm** (jmaczan): C++/CUDA course+engine, Llama 3.2 1B, full decoder, KV cache, static/continuous batching, online softmax, cuBLAS, 1.2k ⭐, Apache-2.0, GPU-first. General LLM serving for learning/tinkers.
 **oktin** (oktin-labs): Rust + native GPU kernels (CUDA/HIP/Metal/Vulkan), headless decoder-only LLM, SafeTensors mmap, 30 crates, 1.13 MiB CPU / 1.50 MiB CUDA, ZDR privacy defaults, 88 ⭐, MIT/Apache-2.0. Closest thing to our ethos that exists: private, tiny, zero Python, zero cuBLAS.
-**mikroinfer** (us): C11, encoder embeddings only (MolnOS Eye / Eye Deft), zero dependencies, ≤34 KB today (≤150 KB gate), CPU-first incl. Pi-class, MIT, stdio JSONL, mikro-style hash pinning.
+**mikroinfer** (us): C11, encoder embeddings only (MolnOS Eye / Eye Deft), zero dependencies, ~85 KB today (≤150 KB gate), CPU-first incl. Pi-class, MIT, stdio JSONL, mikro-style hash pinning.
 
 ## Where oktin is better (take these seriously)
 
@@ -21,7 +21,7 @@ Status: honest comparison vs two reference points, 2026-12-27.
 | Axis | oktin | mikroinfer |
 |---|---|---|
 | Dependencies | 30 crates | **0** |
-| Binary | 1.13 MiB CPU-only | **≤150 KB gate; 34 KB today** |
+| Binary | 1.13 MiB CPU-only | **≤150 KB gate; ~85 KB today** |
 | Pi-class support | CI-compiled for aarch64, "awaiting physical receipt" | **first-class target (Pi 5 / Pi Zero)** |
 | SBOM | 30 crates + kernels | **2 files** |
 | Model provenance | loads any HF checkpoint | **only our own Eye family; every byte enumerable** |
@@ -38,10 +38,10 @@ tiny-vllm is the *most capable*; oktin is the *most principled generalist*; mikr
 
 ## Enforced budgets (CI gates, not aspirations)
 
-- Engine LOC ≤ 1,500 (wc -l src/*.c, CI fails above)
-- Binary size ≤ 150 KB (`stat` in CI)
-- Dependency count: 0 (CI fails on any non-libc `#include`)
-- Twin-diff vs MLX reference: cosine ≥ 0.999 on 64 golden fixtures
+- Engine LOC ≤ 2,500 (wc -l src/*.c, CI fails above) — raised from 1,650 → 2,200 with the dedup cache + batch path + int8 kernels (2,167 measured then), and from 2,200 → 2,500 at v0.2.0 (2,283 measured)
+- Binary size ≤ 150 KB (`stat` in CI) — measured ~85 KB
+- Dependency count: 0 (CI fails on any non-libc/POSIX `#include`)
+- Twin-diff vs MLX reference: cosine ≥ 0.999 on 64 golden fixtures — measured 1.000000 (F32) and 0.999852 (int8-per-row); max abs diff ≤ 1e-4 (F32, measured 3.185e-07) and ≤ 5e-3 (int8-per-row, measured 2.394e-03)
 - No telemetry, no network, no sockets (CI greps for `socket`, `connect`, `curl` — must be absent)
 
 ## Deliberate non-goals
@@ -51,6 +51,6 @@ Decoder/generation, KV cache, GPU kernels, multi-model support, continuous batch
 ## What to borrow from oktin (honesty checklist embedded)
 
 - [ ] Named privacy mode (ours = "no socket exists") — document + test it like a feature
-- [ ] `--bench` JSON output with `--runs N` and `--json` receipts
-- [ ] 18-op parity oracle → our twin-diff across matmul/GELU/softmax/LayerNorm/BPE
+- [x] `--bench` JSON output with `--runs N` — implemented (`mikroinfer --bench=N --json`); receipts exist for Apple M4 Pro only (F32/int8), Pi 5 and x86_64 awaited
+- [x] Parity oracle → our twin-diff across the full pipeline (BPE exact-match sweep vs HF tokenizers; 64-fixture vector diff vs MLX)
 - [ ] "awaiting physical receipt" language — never claim what hasn't run on hardware
