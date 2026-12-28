@@ -6,16 +6,17 @@ name: Release
 # commit; nothing publishes from a red pipe). The linux objects are the
 # CI-built static binaries (ci.yml's `static linux artifacts` job), reused
 # byte-for-byte and downloaded by `run-id` — this lane does not rebuild
-# them. The macOS arm64 object is rebuilt on macos-15 behind the same gate
-# (CI uploads no darwin binary; Apple allows no fully static Mach-O).
+# them. The macOS arm64 object ships via ./release.sh --macos from a Mac
+# AFTER this lane goes green (hosted macOS never got a runner on this
+# repo; Apple allows no fully static Mach-O).
 #
-# What ships per vX.Y.Z:
+# What ships per vX.Y.Z (linux lane, this workflow):
 #   mikroinfer_X.Y.Z_x86_64      (CI linux lane — static, stripped)
 #   mikroinfer_X.Y.Z_aarch64     (CI linux lane — cross, static, stripped)
-#   mikroinfer_X.Y.Z_macos_arm64 (this lane — stripped native arm64)
-#   .gz twins of all three + mikroinfer_latest_* copies
-#   mikroinfer_X.Y.Z_SHA256SUMS.txt        (linux lane)
-#   mikroinfer_X.Y.Z_macos_SHA256SUMS.txt  (macos lane)
+#   .gz twins of both + mikroinfer_latest_* copies
+#   mikroinfer_X.Y.Z_SHA256SUMS.txt  (linux lane)
+# The darwin object (and mikroinfer_X.Y.Z_macos_SHA256SUMS.txt) ship later,
+# from a Mac, matching the R2 keys.
 #
 # release.mikrosuite.com file names ARE the object keys (mikro naming). The
 # bucket name comes from the CLOUDFLARE_R2_BUCKET_NAME repo variable;
@@ -163,55 +164,9 @@ jobs:
           path: release/*
           retention-days: 30
 
-  macos:
-    needs: gate
-    runs-on: macos-15
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Extract version from tag
-        id: version
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Build the native deployable (arm64)
-        run: make
-
-      - name: Smoke test (version op)
-        run: |
-          make check
-          printf '{"op":"version"}\n' | ./build/mikroinfer | grep -q "\"version\":\"${{ steps.version.outputs.version }}\""
-
-      - name: Strip deployable
-        run: strip build/mikroinfer
-
-      - name: Artifact sanity (Mach-O arm64)
-        run: file build/mikroinfer | grep -q "Mach-O.*arm64"
-
-      - name: Stage the release objects (versioned + latest) + SHA256SUMS
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          mkdir release
-          cp build/mikroinfer release/mikroinfer_${VERSION}_macos_arm64
-          cd release
-          gzip -9 -k mikroinfer_${VERSION}_macos_arm64
-          cp mikroinfer_${VERSION}_macos_arm64    mikroinfer_latest_macos_arm64
-          cp mikroinfer_${VERSION}_macos_arm64.gz mikroinfer_latest_macos_arm64.gz
-          shasum -a 256 mikroinfer_*_macos_arm64 mikroinfer_*_macos_arm64.gz > mikroinfer_${VERSION}_macos_SHA256SUMS.txt
-          ls -lh
-
-      - name: Upload the macos lane as a workflow artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: mikroinfer-macos-release
-          path: release/*
-          retention-days: 30
 
   publish:
-    needs: [linux, macos]
+    needs: [linux]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -223,12 +178,6 @@ jobs:
           name: mikroinfer-linux-release
           path: release-linux
 
-      - name: Download the macos lane
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: mikroinfer-macos-release
-          path: release-macos
-
       - name: Install Wrangler
         run: npm install -g wrangler@4.177.0
 
@@ -237,7 +186,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -e
-          for file in release-linux/* release-macos/*; do
+          for file in release-linux/*; do
             echo "upload $(basename "$file")"
             wrangler r2 object put "${{ vars.CLOUDFLARE_R2_BUCKET_NAME }}/$(basename "$file")" \
               --file="$file" --jurisdiction=eu --remote
@@ -257,7 +206,7 @@ jobs:
           fi
           gh release create "$TAG" \
             "release-linux/mikroinfer_${VER}_x86_64" \
-            "release-macos/mikroinfer_${VER}_macos_arm64.gz" \
+            "release-linux/mikroinfer_${VER}_SHA256SUMS.txt" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "Version $VER" \

@@ -1,11 +1,16 @@
 name: ci
 
 # One lane for everything that must hold on every push/PR.
-#   build   — make + ASan/UBSan check on ubuntu-26.04 (glibc/static) and macos-15 (arm64)
-#   budgets — enforceable size/dependency gates; the 150 KB binary gate is
-#             measured on macOS because the Linux binary is intentionally
-#             glibc-static (far above 150 KB by design, not by regression).
-# The Linux build job prints its static binary size for information only.
+#   build     — make + ASan/UBSan check on ubuntu-26.04
+#   artifacts — static linux binaries (x86_64 + aarch64 cross), stripped and
+#               smoke-tested here; uploaded as workflow artifacts that the
+#               release lane republishes byte-for-byte (see release.yml)
+#   budgets   — enforceable size/dependency gates; the 150 KB binary gate
+#               applies to the darwin binary and is enforced locally by
+#               release.sh --bundle (the linux binary is glibc-static, not
+#               size-comparable)
+# The macOS lane starved on hosted runners (never once assigned); darwin
+# ships via ./release.sh --macos from a Mac instead of from this workflow.
 
 on:
   push:
@@ -20,12 +25,8 @@ concurrency:
 
 jobs:
   build:
-    name: build (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-26.04, macos-15]
-    runs-on: ${{ matrix.os }}
+    name: build (ubuntu-26.04)
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -40,7 +41,7 @@ jobs:
         run: wc -c build/mikroinfer
 
   artifacts:
-    # static Linux binaries, stripped and smoke-tested here; uploaded as the
+    # static linux binaries, stripped and smoke-tested here; uploaded as the
     # workflow artifacts the release lane reuses byte-for-byte (see release.yml)
     name: static linux artifacts
     runs-on: ubuntu-26.04
@@ -89,7 +90,7 @@ jobs:
 
   budgets:
     name: budgets
-    runs-on: macos-15
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -105,8 +106,7 @@ jobs:
           echo "engine LOC: $loc"
           [ "$loc" -le 2500 ] || { echo "LOC budget exceeded"; exit 1; }
           bytes=$(stat -c%s build/mikroinfer 2>/dev/null || stat -f%z build/mikroinfer)
-          echo "binary bytes: $bytes"
-          [ "$bytes" -le 153600 ] || { echo "binary budget exceeded"; exit 1; }
+          echo "binary bytes (linux glibc-static, informational — the 150 KB gate is enforced locally on the darwin binary by release.sh --bundle): $bytes"
           # zero third-party includes (libc/POSIX/Apple-SIMD + first-party headers only)
           bad=$(grep -REnho '#include[[:space:]]*[<"][^>"]+[>"]' src/ \
             | sed -E 's/.*include[[:space:]]*[<"]//; s/[>"]$//' \

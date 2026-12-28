@@ -113,9 +113,9 @@ make verify-bench-f1 # labeled Gate-2 bench, F32 vs int8
 
 ## Verification & budgets
 
-CI (`.github/workflows/ci.yml`) gates every push on: `make` + ASan/UBSan `make check` on `ubuntu-26.04` and `macos-15`, a static Linux artifact lane (x86_64 + aarch64 cross, static, stripped, version-checked, uploaded as workflow artifacts), then the budgets job enforces:
+CI (`.github/workflows/ci.yml`) gates every push on `ubuntu-26.04`: `make` + ASan/UBSan `make check`, a static Linux artifact lane (x86_64 + aarch64 cross, static, stripped, uploaded as workflow artifacts for the release lane), then the budgets job enforces:
 
-- **Engine LOC ≤ 2,500** (measured 2,283) · **Binary ≤ 150 KB** (measured ~85 KB; gate runs on macOS — the Linux binary is intentionally glibc-static) · **0 third-party includes** · **no network/escape-hatch syscalls** in `src/`.
+- **Engine LOC ≤ 2,500** (measured 2,283) · **Binary ≤ 150 KB** (the gate runs on the darwin binary in `release.sh --bundle`; the Linux binary is glibc-static and reported informationally) · **0 third-party includes** · **no network/escape-hatch syscalls** in `src/`.
 - **Twin-diff vs MLX reference** — 64/64 fixtures, worst abs diff 3.185e-07 (F32); int8-per-row cosine ≥ 0.999852. Batch == singles bit-exact.
 - **BPE** — 318/318 corpus strings + 600 fuzz strings vs HF `tokenizers`.
 - **Labeled Gate-2 bench** — kNN-F1 0.6839 → 0.6839 across F32→int8 (recall@10 Δ −0.0021), inside the ≤1%/≤0.01 adoption gate; ARI −0.0137 (reported, not gated). Protocol: `scripts/check_bench_f1.py`; fixture: `tests/fixtures/bench.jsonl` (synthetic).

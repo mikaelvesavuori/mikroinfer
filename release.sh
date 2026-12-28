@@ -83,10 +83,17 @@ if [ "$MODE" = "bundle" ]; then
   HOST_OS="$(uname -s)"
 
   if [ "$HOST_OS" = "Darwin" ]; then
+    loc=$(wc -l src/*.c | tail -1 | awk '{print $1}')
+    [ "$loc" -le 2500 ] || die "engine LOC budget exceeded ($loc > 2500)"
+    echo "bundle: engine LOC $loc (<= 2500)"
     echo "bundle: building darwin arm64 (native)"
     make >/dev/null
     cp build/mikroinfer "release/mikroinfer_${BARE}_macos_arm64"
     strip "release/mikroinfer_${BARE}_macos_arm64"
+    bytes=$(stat -f%z "release/mikroinfer_${BARE}_macos_arm64")
+    [ "$bytes" -le 153600 ] || die "darwin binary budget exceeded ($bytes > 153600)"
+    echo "bundle: darwin binary $bytes bytes (<= 153600)"
+
     gzip -9 -k "release/mikroinfer_${BARE}_macos_arm64"
     cp "release/mikroinfer_${BARE}_macos_arm64"    "release/mikroinfer_latest_macos_arm64"
     cp "release/mikroinfer_${BARE}_macos_arm64.gz" "release/mikroinfer_latest_macos_arm64.gz"
@@ -162,6 +169,21 @@ if [ "$MODE" = "macos" ]; then
   echo
   echo "macos: published the $VERSION darwin lane — mikroinfer_${BARE}_macos_arm64 (+ latest twin, .gz twins, sums)"
   echo "        latest_macos is now the darwin build of the tagged tree"
+  # also put the darwin lane on the GitHub release page (mikro's page only
+  # carries the x86_64 binary; attach darwin here so the page is complete)
+  if command -v gh >/dev/null 2>&1; then
+    GH_REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)"
+    if [ -n "$GH_REPO" ] && gh release view "$VERSION" --repo "$GH_REPO" >/dev/null 2>&1; then
+      gh release upload "$VERSION" \
+        "release/mikroinfer_${BARE}_macos_arm64" \
+        "release/mikroinfer_latest_macos_arm64.gz" \
+        "release/mikroinfer_${BARE}_macos_SHA256SUMS.txt" \
+        --repo "$GH_REPO" --clobber
+      echo "macos: attached darwin objects to the GitHub release page ($GH_REPO)"
+    else
+      echo "macos: no GitHub release page for $VERSION yet (linux lane creates it) — page not updated"
+    fi
+  fi
   exit 0
 fi
 
