@@ -2,7 +2,7 @@ name: Release
 
 # Tag-triggered release lane (mirror of mikro's release.yml): runs only on
 # the annotated vX.Y.Z tag — never on plain pushes or PRs. The branch CI for
-# the same sha is the gate (build.yml); the upload jobs need it to have
+# the same sha is the gate (ci.yml); the upload jobs need it to have
 # already run green on main before this tag was cut.
 #
 # What ships:
@@ -26,6 +26,11 @@ permissions:
   contents: read
   actions: read
 
+# Never cancel a release lane mid-upload; serialize instead.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 on:
   push:
     tags:
@@ -36,7 +41,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Extract version from tag
         id: version
@@ -94,17 +99,17 @@ jobs:
           ls -lh
 
       - name: Upload the linux lane as a workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mikroinfer-linux-release
           path: release/*
           retention-days: 7
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-26
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Extract version from tag
         id: version
@@ -140,7 +145,7 @@ jobs:
           ls -lh
 
       - name: Upload the macos lane as a workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mikroinfer-macos-release
           path: release/*
@@ -154,13 +159,13 @@ jobs:
       contents: write
     steps:
       - name: Download the linux lane
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: mikroinfer-linux-release
           path: release-linux
 
       - name: Download the macos lane
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: mikroinfer-macos-release
           path: release-macos

@@ -1,0 +1,73 @@
+name: ci
+
+# One lane for everything that must hold on every push/PR.
+#   build   — make + ASan/UBSan check on ubuntu-26.04 (glibc/static) and macos-26 (arm64)
+#   budgets — enforceable size/dependency gates; the 150 KB binary gate is
+#             measured on macOS because the Linux binary is intentionally
+#             glibc-static (far above 150 KB by design, not by regression).
+# The Linux build job prints its static binary size for information only.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build (static on Linux)
+        run: make
+
+      - name: ASan/UBSan smoke (version op)
+        run: make check
+
+      - name: Binary size (informational)
+        run: wc -c build/mikroinfer
+
+  budgets:
+    name: budgets
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build (size gate measures this binary)
+        run: make
+
+      - name: "size budgets (v0.2.0: JSON+safetensors+cache+batch+int8+protocol; gate 2500 LOC)"
+        shell: bash
+        run: |
+          set -euo pipefail
+          loc=$(wc -l src/*.c | tail -1 | awk '{print $1}')
+          echo "engine LOC: $loc"
+          [ "$loc" -le 2500 ] || { echo "LOC budget exceeded"; exit 1; }
+          bytes=$(stat -c%s build/mikroinfer 2>/dev/null || stat -f%z build/mikroinfer)
+          echo "binary bytes: $bytes"
+          [ "$bytes" -le 153600 ] || { echo "binary budget exceeded"; exit 1; }
+          # zero third-party includes (libc/POSIX/Apple-SIMD + first-party headers only)
+          bad=$(grep -REnho '#include[[:space:]]*[<"][^>"]+[>"]' src/ \
+            | sed -E 's/.*include[[:space:]]*[<"]//; s/[>"]$//' \
+            | sort | uniq \
+            | grep -vE '^(stdio|stdlib|string|stdint|stddef|math|limits|errno|fcntl|unistd|time|sys/mman|sys/stat|sys/utsname|sys/sysctl|arm_neon)\.h$|^(json|utf8|sft|artifact|model|bpe|cache)\.h$|^unicode_ranges\.inc$' || true)
+          [ -z "$bad" ] || { echo "disallowed includes: $bad"; exit 1; }
+          # no network/escape-hatch syscalls in the engine
+          if grep -REin 'socket[[:space:]]*\(|connect[[:space:]]*\(|curl' src/; then
+            echo "network/escape-hatch pattern found in src/"
+            exit 1
+          fi
+          echo "budgets OK"

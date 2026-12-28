@@ -1,6 +1,6 @@
 CC ?= cc
 CFLAGS ?= -std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror -pedantic -Iinclude
-DEBUGFLAGS = -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude
+DEBUGFLAGS = -std=c11 -D_GNU_SOURCE -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -Iinclude
 BUILD_DIR := build
 
 # Static builds are the whole point (no runtime dependencies, like mikro).

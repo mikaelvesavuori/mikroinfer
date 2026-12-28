@@ -1,5 +1,7 @@
 # mikroinfer
 
+[![ci](https://github.com/mikaelvesavuori/mikroinfer/actions/workflows/ci.yml/badge.svg)](https://github.com/mikaelvesavuori/mikroinfer/actions/workflows/ci.yml)
+
 A zero-dependency, static C11 inference engine for our own artifact format — the sibling engine to [mikro](https://mikrosuite.com) for the MolnOS Eye family of models.
 
 **Status: v0.2.0 — the engine does inference, and it's measured.** Golden fixtures vs the MLX reference: 64/64 match (F32 max abs diff 3.185e-07 vs the ≤1e-4 gate; int8-per-row artifact variant: 2.394e-03, cosine ≥ 0.999852). BPE: 318/318 + 600 fuzz strings vs HF `tokenizers`. Batch path is bit-identical to singles (64/64). **Labeled Gate-2 bench: int8 ≡ F32 (kNN-F1 0.6839 → 0.6839, recall@10 Δ −0.0021 — gate ≤1%/≤0.01, PASS).** Measured on Apple M4 Pro (single thread): F32 ≈ 115 ms/encode, **int8 ≈ 19–26 ms/encode** (≈4–6×), cache hit rate 66.7% on a synthetic digest pool. No Pi 5 receipt exists yet — nothing here is a Pi claim.
