@@ -12,7 +12,6 @@
 - **Fixture-gated correctness** — 64 golden fixtures vs the MLX reference: 64/64 match; F32 max abs diff 3.185e-07 (gate ≤ 1e-4). The int8-per-row variant: 2.394e-03 abs, cosine ≥ 0.999852. Batch output is bit-identical to singles (64/64). BPE: 318/318 corpus strings + 600 fuzz strings vs HF `tokenizers`.
 - **Fast on arm64** — int8-per-row weights with the SDOT kernel: ≈19–26 ms per encode (F32 ≈115 ms, ≈4–6×). Single-threaded; deterministic.
 - **Small and killable** — one static binary, intended to run as a supervised child process like any function worker. No daemon machinery.
-- **Measured on Apple M4 Pro (single thread).** Other hardware is unmeasured; claims stick to hardware with receipts.
 
 MikroInfer does only the embedding step. Retrieval, indexing and storage live elsewhere. Sibling of [mikro](https://github.com/mikaelvesavuori/mikro) (the JS runtime) and [mikrolit](https://github.com/mikaelvesavuori/mikrolit) (syntax highlighting). The engine is not tied to any one model — any artifact in the format runs on the same code path. Project context: [mikrosuite.com](https://mikrosuite.com).
 
