@@ -515,7 +515,7 @@ static int run_bench(App *app, int runs, int as_json) {
     /* platform */
     struct utsname un;
     char platform[256] = "unknown";
-    char chip[128] = "unknown";
+    char chip[256] = "unknown";
     if (uname(&un) == 0) {
         snprintf(platform, sizeof(platform), "%s %s %s", un.sysname, un.release, un.machine);
     }
