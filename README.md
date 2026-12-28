@@ -8,7 +8,7 @@
 ---
 
 - **Zero dependencies** — libc/POSIX only, CI-enforced. Static binary on Linux; a regular Mach-O on macOS (libSystem is the one dylib).
-- **Self-describing artifacts** — safetensors + `model.json` + `vocab.json`/`merges.json`. No weights are in this repository or the binary.
+- **Self-describing artifacts** — safetensors + `model.json` + `vocab.json`/`merges.json`.
 - **Fixture-gated correctness** — 64 golden fixtures vs the MLX reference: 64/64 match; F32 max abs diff 3.185e-07 (gate ≤ 1e-4). The int8-per-row variant: 2.394e-03 abs, cosine ≥ 0.999852. Batch output is bit-identical to singles (64/64). BPE: 318/318 corpus strings + 600 fuzz strings vs HF `tokenizers`.
 - **Fast on arm64** — int8-per-row weights with the SDOT kernel: ≈19–26 ms per encode (F32 ≈115 ms, ≈4–6×). Single-threaded; deterministic.
 - **Small and killable** — one static binary, intended to run as a supervised child process like any function worker. No daemon machinery.
@@ -154,4 +154,4 @@ Apple M4 Pro, single thread, synthetic 64-line digest pool (first pass all-misse
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The models MikroInfer runs are separate artifacts under their own licenses; weights are never bundled into this repository.
+MIT — see [LICENSE](LICENSE). The models MikroInfer runs are separate artifacts under their own licenses.
