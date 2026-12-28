@@ -104,7 +104,7 @@ make verify-bench-f1 # labeled Gate-2 bench, F32 vs int8
 
 ## Verification & budgets
 
-CI (`.github/workflows/ci.yml`) gates every push on: `make` + ASan/UBSan `make check` on `ubuntu-26.04` and `macos-26`, a static Linux artifact lane (x86_64 + aarch64 cross, static, stripped, version-checked, uploaded as workflow artifacts), then the budgets job enforces:
+CI (`.github/workflows/ci.yml`) gates every push on: `make` + ASan/UBSan `make check` on `ubuntu-26.04` and `macos-15`, a static Linux artifact lane (x86_64 + aarch64 cross, static, stripped, version-checked, uploaded as workflow artifacts), then the budgets job enforces:
 
 - **Engine LOC ≤ 2,500** (measured 2,283) · **Binary ≤ 150 KB** (measured ~85 KB; gate runs on macOS — the Linux binary is intentionally glibc-static) · **0 third-party includes** · **no network/escape-hatch syscalls** in `src/`.
 - **Twin-diff vs MLX reference** — 64/64 fixtures, worst abs diff 3.185e-07 (F32); int8-per-row cosine ≥ 0.999852. Batch == singles bit-exact.

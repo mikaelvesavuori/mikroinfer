@@ -6,7 +6,7 @@ name: Release
 # commit; nothing publishes from a red pipe). The linux objects are the
 # CI-built static binaries (ci.yml's `static linux artifacts` job), reused
 # byte-for-byte and downloaded by `run-id` — this lane does not rebuild
-# them. The macOS arm64 object is rebuilt on macos-26 behind the same gate
+# them. The macOS arm64 object is rebuilt on macos-15 behind the same gate
 # (CI uploads no darwin binary; Apple allows no fully static Mach-O).
 #
 # What ships per vX.Y.Z:
@@ -165,7 +165,7 @@ jobs:
 
   macos:
     needs: gate
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

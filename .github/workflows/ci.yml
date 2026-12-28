@@ -1,7 +1,7 @@
 name: ci
 
 # One lane for everything that must hold on every push/PR.
-#   build   — make + ASan/UBSan check on ubuntu-26.04 (glibc/static) and macos-26 (arm64)
+#   build   — make + ASan/UBSan check on ubuntu-26.04 (glibc/static) and macos-15 (arm64)
 #   budgets — enforceable size/dependency gates; the 150 KB binary gate is
 #             measured on macOS because the Linux binary is intentionally
 #             glibc-static (far above 150 KB by design, not by regression).
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, macos-26]
+        os: [ubuntu-26.04, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -89,7 +89,7 @@ jobs:
 
   budgets:
     name: budgets
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
