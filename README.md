@@ -17,10 +17,8 @@ MikroInfer does only the embedding step. Retrieval, indexing and storage live el
 
 ## Quick start
 
-> The first public release (**v0.2.0**) ships when the first `v0.2.0` tag is cut. Until then, clone and build from source.
-
 ```sh
-# download the release binary (v0.2.0+, once the tag is cut; uncomment your platform)
+# download the release binary (v0.1.0+; uncomment your platform)
 curl -sSL -o mikroinfer https://releases.mikrosuite.com/mikroinfer_latest_x86_64        # linux x86_64
 # curl -sSL -o mikroinfer https://releases.mikrosuite.com/mikroinfer_latest_aarch64     # linux aarch64
 # curl -sSL -o mikroinfer https://releases.mikrosuite.com/mikroinfer_latest_macos_arm64 # macOS arm64
@@ -28,7 +26,7 @@ chmod +x mikroinfer
 
 # verify the download against the published sums (linux lane shown; macOS has its own
 # mikroinfer_${V}_macos_SHA256SUMS.txt)
-V=0.2.0   # the version you downloaded
+V=0.1.0   # the version you downloaded
 curl -sSL -o mikroinfer_SHA256SUMS.txt https://releases.mikrosuite.com/mikroinfer_${V}_SHA256SUMS.txt
 sha256sum -c --ignore-missing mikroinfer_SHA256SUMS.txt
 
@@ -57,7 +55,7 @@ One JSON object per line on stdin, one JSON object per line on stdout. Requests 
 
 | op | request | response |
 |---|---|---|
-| `version` | `{"op":"version"}` | `{"op":"version","version":"0.2.0"}` |
+| `version` | `{"op":"version"}` | `{"op":"version","version":"0.1.0"}` |
 | `peek` | `{"op":"peek"}` | model metadata + tensor count + cache stats |
 | `tokenize` | `{"op":"tokenize","text":"…"}` | `{"op":"tokenize","ids":[2,…,3]}` (includes `<cls>`/`<sep>`) |
 | `embed` | `{"op":"embed","ids":[2,…]}` | one vector |
@@ -87,12 +85,12 @@ make verify-bench-f1 # labeled Gate-2 bench, F32 vs int8
 ## Releasing
 
 ```sh
-./release.sh v0.2.0            # bundle: build + stage release/ locally (no upload)
-./release.sh v0.2.0 --cut      # tag + push: fires the release lane (gates on ci.yml)
-./release.sh v0.2.0 --macos    # darwin arm64 lane built + uploaded from this Mac
+./release.sh v0.1.0            # bundle: build + stage release/ locally (no upload)
+./release.sh v0.1.0 --cut      # tag + push: fires the release lane (gates on ci.yml)
+./release.sh v0.1.0 --macos    # darwin arm64 lane built + uploaded from this Mac
 ```
 
-`make release VER=v0.2.0`, `make release-bundle VER=v0.2.0` and `make release-macos VER=v0.2.0` do the same. The linux bytes that ship are the CI-built static artifacts; the darwin lane can ship from a Mac because hosted macOS slots are scarce. Release objects land on `releases.mikrosuite.com` (object keys are the file names); SHA256SUMS are per lane — Linux and macOS have separate sums files.
+`make release VER=v0.1.0`, `make release-bundle VER=v0.1.0` and `make release-macos VER=v0.1.0` do the same. The linux bytes that ship are the CI-built static artifacts; the darwin lane can ship from a Mac because hosted macOS slots are scarce. Release objects land on `releases.mikrosuite.com` (object keys are the file names); SHA256SUMS are per lane — Linux and macOS have separate sums files.
 
 ## What MikroInfer runs
 

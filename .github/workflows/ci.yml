@@ -98,7 +98,7 @@ jobs:
       - name: Build (size gate measures this binary)
         run: make
 
-      - name: "size budgets (v0.2.0: JSON+safetensors+cache+batch+int8+protocol; gate 2500 LOC)"
+      - name: "size budgets (v0.1.0: JSON+safetensors+cache+batch+int8+protocol; gate 2500 LOC)"
         shell: bash
         run: |
           set -euo pipefail

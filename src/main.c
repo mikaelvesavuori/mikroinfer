@@ -16,7 +16,7 @@
 #include <sys/sysctl.h>
 #endif
 
-#define MIKROINFER_VERSION "0.2.0"
+#define MIKROINFER_VERSION "0.1.0"
 
 /*
  * mikroinfer — stdio JSONL protocol.

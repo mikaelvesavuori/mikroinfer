@@ -24,7 +24,7 @@ name: Release
 # jurisdiction, --remote). The GitHub release page job is the one with
 # contents: write.
 #
-# NOTE: the first release (v0.2.0) is not cut yet. Cutting the tag is the
+# NOTE: the first release (v0.1.0) is not cut yet. Cutting the tag is the
 # release; no pins are baked into molnos-core's EYE_MANIFEST.engine until
 # this lane has produced the SHA256SUMS.
 
