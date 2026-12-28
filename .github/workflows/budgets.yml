@@ -1,4 +1,4 @@
-name: build
+name: budgets
 on:
   push:
   pull_request:
@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make check
-      - name: size budgets (v0.2.0: JSON+safetensors+cache+batch+int8+protocol; gate 2500 LOC)
+      - name: "size budgets (v0.2.0: JSON+safetensors+cache+batch+int8+protocol; gate 2500 LOC)"
         run: |
           loc=$(wc -l src/*.c | tail -1 | awk '{print $1}')
           echo "engine LOC: $loc"
