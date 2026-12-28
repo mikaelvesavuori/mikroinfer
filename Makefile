@@ -76,7 +76,7 @@ verify-fixtures: $(BUILD_DIR)/mikroinfer fixtures
 	$(MOLNOS_EYE_VENV) scripts/check_fixtures_text.py --model build/artifact-$(MODEL)
 verify: verify-json verify-sft verify-fixtures
 
-.PHONY: clean test check verify-json verify-sft verify verify-bpe verify-fixtures verify-int8 verify-bench-f1 artifact fixtures
+.PHONY: clean test check verify-json verify-sft verify verify-bpe verify-fixtures verify-int8 verify-bench-f1 artifact fixtures release release-bundle release-macos
 
 test: $(BUILD_DIR)/mikroinfer-asan
 	printf '{"op":"version"}\n' | ./$(BUILD_DIR)/mikroinfer-asan
@@ -85,3 +85,9 @@ check: $(BUILD_DIR)/mikroinfer-asan
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+# Manual release lane (see release.sh): bundle locally, cut the tag, or ship
+# the darwin arm64 lane from this machine when hosted macOS slots starve.
+release release-bundle release-macos:
+	@[ -n "$(VER)" ] || { echo "usage: make $@ VER=vX.Y.Z" >&2; exit 1; }
+	./release.sh $(VER) --$(if $(filter release,$@),cut,$(if $(filter release-bundle,$@),bundle,macos))

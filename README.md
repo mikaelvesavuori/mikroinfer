@@ -85,6 +85,16 @@ make verify-bench-f1 # labeled Gate-2 bench, F32 vs int8
 
 `MOLNOS_EYE_DIR` overrides the sibling checkout location (default `~/Code/private/molnos-eye`).
 
+## Releasing
+
+```sh
+./release.sh v0.2.0            # bundle: build + stage release/ locally (no upload)
+./release.sh v0.2.0 --cut      # tag + push: fires the release lane (gates on ci.yml)
+./release.sh v0.2.0 --macos    # darwin arm64 lane built + uploaded from this Mac
+```
+
+`make release VER=v0.2.0`, `make release-bundle VER=v0.2.0` and `make release-macos VER=v0.2.0` do the same. The linux bytes that ship are the CI-built static artifacts; the darwin lane can ship from a Mac because hosted macOS slots are scarce. Release objects land on `releases.mikrosuite.com` (object keys are the file names); SHA256SUMS are per lane — Linux and macOS have separate sums files.
+
 ## What MikroInfer runs
 
 - **Transformer encoder artifacts in the mikroinfer format** — the engine is parameterized by the artifact's `arch` fields (`d_model`, `n_layers`, `n_heads`, `max_len`, `vocab`, `family`), not hard-coded to specific model sizes, as long as they fit the format: pre-norm residual blocks, exact-erf GELU, bias-free MHA. Reference exports came from the MolnOS Eye deft/ladder encoders; the engine itself is not tied to any one model. F32 is the default artifact; int8-per-row is a separate opt-in variant (`--int8`).
