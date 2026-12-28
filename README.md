@@ -3,20 +3,20 @@
 [![ci](https://github.com/mikaelvesavuori/mikroinfer/actions/workflows/ci.yml/badge.svg)](https://github.com/mikaelvesavuori/mikroinfer/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-**A zero-dependency, static C11 inference engine for the MolnOS Eye family of encoder models — embeddings over a stdio JSONL protocol.**
+**A zero-dependency, static C11 inference engine for transformer encoder artifacts — embeddings over a stdio JSONL protocol.**
 
 ---
 
 - **Zero dependencies** — libc/POSIX only (CI-enforced), no runtime code loads anything after exec. One static binary on Linux, a regular ~85 KB Mach-O on macOS (libSystem is the one dylib).
-- **One self-describing artifact** — safetensors + `model.json` + `vocab.json`/`merges.json`. No weights are bundled into this repository or binary; the Eye models ship under their own licenses.
+- **One self-describing artifact** — safetensors + `model.json` + `vocab.json`/`merges.json`. No weights are bundled into this repository or binary; the models ship under their own licenses.
 - **Measured parity, not asserted** — 64 golden fixtures vs the MLX reference: 64/64 match, F32 max abs diff **3.185e-07** (gate ≤ 1e-4). The int8-per-row artifact variant: worst abs diff **2.394e-03**, cosine ≥ 0.999852. Batched encode is **bit-identical to singles (64/64)**. BPE: **318/318** corpus strings vs HF `tokenizers`, plus 600 fuzz strings.
 - **Fast where it counts** — int8-per-row weights on SDOT-capable arm64: **≈19–26 ms per encode** vs ≈115 ms for F32 (≈4–6×). Single-threaded, deterministic: same artifact + same input ⇒ bit-identical output.
-- **Crash-only, child-shaped** — MolnOS spawns it exactly like a function child: supervised, rlimited, crash-only, gone with one command. Nothing about it requires a daemon you can't kill.
+- **Crash-only, child-shaped** — built to be spawned like a serverless/function child: supervised, rlimited, crash-only, gone with one command. Nothing about it requires a daemon you can't kill.
 - **Honest receipts only** — Apple M4 Pro receipts exist (`mikroinfer --bench=100 --json`); **Pi 5 and x86_64: awaiting physical receipt, no claims implied.**
 
 Most deployed "LLM" work is retrieval, not generation. MikroInfer does the embedding half of that, in a binary small enough to audit in an afternoon, and refuses everything else on purpose — it is not a chat server, never will be. It is the piece of an LLM you can ship in a cloud that fits on a Raspberry Pi.
 
-Sibling of [mikro](https://github.com/mikaelvesavuori/mikro) (the JS runtime) and [mikrolit](https://github.com/mikaelvesavuori/mikrolit) (syntax highlighting). The Eye models it runs are documented at [mikrosuite.com](https://mikrosuite.com).
+Sibling of [mikro](https://github.com/mikaelvesavuori/mikro) (the JS runtime) and [mikrolit](https://github.com/mikaelvesavuori/mikrolit) (syntax highlighting). Built for — and first proven on — the MolnOS Eye encoder family, but the artifact format, protocol, kernels and tokenizer are model-agnostic; the Eye models are documented at [mikrosuite.com](https://mikrosuite.com).
 
 ## Quick start
 
@@ -38,12 +38,12 @@ sha256sum -c --ignore-missing mikroinfer_SHA256SUMS.txt
 # or build from source (cc; static on Linux, regular binary on macOS)
 make
 
-# point it at an Eye artifact (from the sibling molnos-eye checkout)
+# point it at a mikroinfer artifact (reference exports: the sibling molnos-eye checkout)
 export MIKROINFER_MODEL=build/artifact-deft-v1.1   # or: mikroinfer --model DIR
 
 # one request per line in, one object per line out
 printf '{"op":"version"}\n' | ./build/mikroinfer
-printf '{"op":"embed","text":"disk usage 71% on /var/lib/molnos"}\n' | ./build/mikroinfer
+printf '{"op":"embed","text":"the quick brown fox jumps over the lazy dog"}\n' | ./build/mikroinfer
 ```
 
 Response:
@@ -88,7 +88,7 @@ make verify-bench-f1 # labeled Gate-2 bench, F32 vs int8
 
 ## What MikroInfer runs
 
-- **The Eye encoder family** — MolnOS's own deft/ladder embedding models, exported to the mikroinfer artifact format. F32 is the default artifact; int8-per-row is a separate opt-in variant (`--int8`), never a silent downgrade.
+- **Transformer encoder artifacts in the mikroinfer format** — the engine is parameterized by the artifact's `arch` fields (`d_model`, `n_layers`, `n_heads`, `max_len`, `vocab`, `family`), not hard-coded to specific model sizes, as long as they fit the format: pre-norm residual blocks, exact-erf GELU, bias-free MHA. The MolnOS Eye deft/ladder encoders are the reference exports; the engine itself is not tied to any one model. F32 is the default artifact; int8-per-row is a separate opt-in variant (`--int8`), never a silent downgrade.
 - **The full embedding pipeline** — `text → UTF-8 bytes → GPT-2 byte→cp table → regex pre-tokenizer → byte-level BPE (merge ranks) → ids → dedup cache lookup → token+pos embed (int8 per-row weights on SDOT-capable arm64, else F32) → N×(LN → MHA(no causal mask, no biases, scale=1/√head_dim) → residual → LN → GELU → residual) → LayerNorm → mean-pool → L2-normalize`
 - **Int8 on arm64** — per-row `weight_scale` tensors, SDOT kernel, validated against the same fixture gate as F32.
 - **True batches** — concat-batch forward, per-segment attention, bit-identical to singles (asserted 64/64 by the verify pipeline, and under ASan/UBSan).
@@ -153,7 +153,7 @@ Pi 5 and x86_64: **awaiting physical receipt, no claims.**
 
 ## What MikroInfer is not
 
-- **Not a general-purpose ML runtime.** It runs the Eye encoder artifact, nothing else — no arbitrary safetensors models, no GPU kernels, no training.
+- **Not a general-purpose ML runtime.** It runs mikroinfer-format encoder artifacts, nothing else — no arbitrary safetensors models, no GPU kernels, no training.
 - **Not a replacement for a vector database.** It produces embeddings; storage, indexing and kNN live elsewhere (pikodb and friends).
 - **Not independently audited.** Like mikro, it earns trust through readable code and an aggressively gated CI, not through attestations that don't exist yet.
 - **Not verified on Pi-class hardware.** Until an M4-Pro-grade receipt exists for a Pi 5, treat any small-hardware promise as aspiration, not measurement.
@@ -165,4 +165,4 @@ Pi 5 and x86_64: **awaiting physical receipt, no claims.**
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The Eye models MikroInfer runs are separate artifacts under their own licenses; weights are never bundled into this repository.
+MIT — see [LICENSE](LICENSE). The models MikroInfer runs are separate artifacts under their own licenses; weights are never bundled into this repository.
