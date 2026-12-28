@@ -16,7 +16,7 @@
 
 Most deployed "LLM" work is retrieval, not generation. MikroInfer does the embedding half of that, in a binary small enough to audit in an afternoon, and refuses everything else on purpose — it is not a chat server, never will be. It is the piece of an LLM you can ship in a cloud that fits on a Raspberry Pi.
 
-Sibling of [mikro](https://github.com/mikaelvesavuori/mikro) (the JS runtime) and [mikrolit](https://github.com/mikaelvesavuori/mikrolit) (syntax highlighting). The Eye models it runs are documented at [mikrosuite.com](https://mikrosuite.com). Positioning vs prior art: [docs/POSITIONING.md](docs/POSITIONING.md).
+Sibling of [mikro](https://github.com/mikaelvesavuori/mikro) (the JS runtime) and [mikrolit](https://github.com/mikaelvesavuori/mikrolit) (syntax highlighting). The Eye models it runs are documented at [mikrosuite.com](https://mikrosuite.com).
 
 ## Quick start
 
@@ -110,11 +110,11 @@ CI (`.github/workflows/ci.yml`) gates every push on: `make` + ASan/UBSan `make c
 - **Engine LOC ≤ 2,500** (measured 2,283; gate raised 500 → 1,650 → 2,200 → 2,500, each raise recorded) · **Binary ≤ 150 KB** (measured ~85 KB; gate runs on macOS — the Linux binary is intentionally glibc-static) · **0 third-party includes** (libc/POSIX/Apple-SIMD + first-party only, CI-enforced) · **No network/escape-hatch syscalls** (`socket`/`connect`/`curl` patterns rejected in `src/`).
 - **Twin-diff vs MLX reference:** 64/64 fixtures, worst abs diff 3.185e-07 (F32); int8-per-row cosine ≥ 0.999852 / 2.394e-03 abs. Batch == singles bit-exact (64/64).
 - **BPE:** 318/318 corpus strings + 600 fuzz strings vs HF `tokenizers`.
-- **Gate-2 bench (labeled, variant-group disjoint from training):** kNN-F1 0.6839 → 0.6839 across F32→int8 (Δ +0.0000), recall@10 Δ −0.0021 — gate ≤ 1%/≤ 0.01, **PASS**. ARI dipped −0.0137 (reported, not gated; kNN/recall are the adoption criteria). Protocol: [docs/BENCH-SHARING.md](docs/BENCH-SHARING.md).
+- **Gate-2 bench (labeled, variant-group disjoint from training):** kNN-F1 0.6839 → 0.6839 across F32→int8 (Δ +0.0000), recall@10 Δ −0.0021 — gate ≤ 1%/≤ 0.01, **PASS**. ARI dipped −0.0137 (reported, not gated; kNN/recall are the adoption criteria). Protocol implemented in `scripts/check_bench_f1.py`; labeled fixture at `tests/fixtures/bench.jsonl` (synthetic).
 
 ## Benchmarks
 
-Measured on Apple M4 Pro (single thread). The full discipline — synthetic 64-line digest pool, first pass all-misses — is described in [docs/THROUGHPUT.md](docs/THROUGHPUT.md).
+Measured on Apple M4 Pro (single thread, synthetic 64-line digest pool, first pass all-misses).
 
 | | F32 | int8-per-row |
 |---|---|---|
@@ -161,7 +161,7 @@ Pi 5 and x86_64: **awaiting physical receipt, no claims.**
 
 ## Layout
 
-`src/` — the engine (`main.c` protocol · `json.c` self-contained parser · `sft.c` bounds-checked safetensors (mmap, F32/I8, header-validated incl. spec equation + overlap check) · `artifact.c` model.json/vocab/merges loader · `forward.c` int8 + F32 kernels + transformer · `bpe.c` tokenizer · `cache.c` LRU dedup · `unicode_ranges.inc` generated tables) · `tests/` — cross-check tools vs Python references · `scripts/` — artifact export, fixture generation/checkers, fuzz, three-way torch/MLX check · `docs/` — positioning, throughput discipline, bench-sharing protocol.
+`src/` — the engine (`main.c` protocol · `json.c` self-contained parser · `sft.c` bounds-checked safetensors (mmap, F32/I8, header-validated incl. spec equation + overlap check) · `artifact.c` model.json/vocab/merges loader · `forward.c` int8 + F32 kernels + transformer · `bpe.c` tokenizer · `cache.c` LRU dedup · `unicode_ranges.inc` generated tables) · `tests/` — cross-check tools vs Python references · `scripts/` — artifact export, fixture generation/checkers, fuzz, three-way torch/MLX check.
 
 ## License
 
