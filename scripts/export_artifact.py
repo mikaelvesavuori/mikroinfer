@@ -45,6 +45,11 @@ def main():
     cfg_path = os.path.join(src_dir, "config.json")
     st_path = os.path.join(src_dir, "eye-deft.safetensors")
     tok_path = args.tokenizer or os.path.join(EYE_DIR, "models", "tokenizer.json")
+    if not args.tokenizer and args.model.startswith("sup"):
+        sys.exit("sup-* models were trained with a dedicated tokenizer "
+                 "(models/tokenizer-sup*.json), not models/tokenizer.json. "
+                 "Pass --tokenizer explicitly — the artifact bakes its vocab/merges "
+                 "and silently runs the wrong tokenizer otherwise.")
     for p in (cfg_path, st_path, tok_path):
         if not os.path.exists(p):
             sys.exit(f"missing source: {p}")
@@ -181,6 +186,7 @@ def main():
     with open(os.path.join(args.out, "model.json"), "w", encoding="utf-8") as f:
         json.dump(model_json, f, ensure_ascii=False, indent=2)
 
+    print(f"tokenizer: {tok_path} (baked into the artifact)")
     print(f"exported {args.model} -> {args.out}")
     print(f"  tensors: {len(tensors)}  vocab: {len(vocab)}  merges: {len(merges)}")
 

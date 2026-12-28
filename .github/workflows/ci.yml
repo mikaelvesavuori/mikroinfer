@@ -39,6 +39,54 @@ jobs:
       - name: Binary size (informational)
         run: wc -c build/mikroinfer
 
+  artifacts:
+    # static Linux binaries, stripped and smoke-tested here; uploaded as the
+    # workflow artifacts the release lane reuses byte-for-byte (see release.yml)
+    name: static linux artifacts
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install cross toolchain (aarch64)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+
+      - name: Build x86_64 (static)
+        run: |
+          make
+          strip build/mikroinfer
+          cp build/mikroinfer mikroinfer-x86_64
+
+      - name: Build aarch64 (static, cross)
+        run: |
+          make clean
+          make CC=aarch64-linux-gnu-gcc
+          aarch64-linux-gnu-strip build/mikroinfer
+          cp build/mikroinfer mikroinfer-aarch64
+
+      - name: Sanity (statically linked; x86_64 runs)
+        run: |
+          file mikroinfer-x86_64 mikroinfer-aarch64
+          file mikroinfer-x86_64 | grep -q "x86-64.*statically linked"
+          file mikroinfer-aarch64 | grep -q "ARM aarch64.*statically linked"
+          printf '{"op":"version"}\n' | ./mikroinfer-x86_64 \
+            | grep -q "\"version\":\"$(sed -n 's/^#define MIKROINFER_VERSION "\(.*\)"$/\1/p' src/main.c)\""
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mikroinfer-x86_64-linux
+          path: mikroinfer-x86_64
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mikroinfer-aarch64-linux
+          path: mikroinfer-aarch64
+          if-no-files-found: error
+          retention-days: 30
+
   budgets:
     name: budgets
     runs-on: macos-26

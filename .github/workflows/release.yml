@@ -1,27 +1,32 @@
 name: Release
 
-# Tag-triggered release lane (mirror of mikro's release.yml): runs only on
-# the annotated vX.Y.Z tag — never on plain pushes or PRs. The branch CI for
-# the same sha is the gate (ci.yml); the upload jobs need it to have
-# already run green on main before this tag was cut.
+# Tag-triggered release lane (same shape as mikro's): runs only on the
+# annotated vX.Y.Z tag — never on plain pushes or PRs. The branch CI for the
+# same sha is the gate (the `gate` job waits for ci.yml to go green for this
+# commit; nothing publishes from a red pipe). The linux objects are the
+# CI-built static binaries (ci.yml's `static linux artifacts` job), reused
+# byte-for-byte and downloaded by `run-id` — this lane does not rebuild
+# them. The macOS arm64 object is rebuilt on macos-26 behind the same gate
+# (CI uploads no darwin binary; Apple allows no fully static Mach-O).
 #
-# What ships:
-#   mikroinfer_X.Y.Z_x86_64          linux x86_64, statically linked (glibc -static)
-#   mikroinfer_X.Y.Z_aarch64         linux arm64, statically linked (cross gcc-aarch64-linux-gnu)
-#   mikroinfer_X.Y.Z_macos_arm64     native macOS arm64 (no static claim — libSystem)
+# What ships per vX.Y.Z:
+#   mikroinfer_X.Y.Z_x86_64      (CI linux lane — static, stripped)
+#   mikroinfer_X.Y.Z_aarch64     (CI linux lane — cross, static, stripped)
+#   mikroinfer_X.Y.Z_macos_arm64 (this lane — stripped native arm64)
 #   .gz twins of all three + mikroinfer_latest_* copies
 #   mikroinfer_X.Y.Z_SHA256SUMS.txt        (linux lane)
 #   mikroinfer_X.Y.Z_macos_SHA256SUMS.txt  (macos lane)
 #
-# The download host (releases.mikrosuite.com) is a Cloudflare R2 bucket; the
-# object keys are the file names. Uploads authenticate with the
-# CLOUDFLARE_API_TOKEN secret; the bucket name comes from the
-# CLOUDFLARE_R2_BUCKET_NAME repo variable (same as mikro). The GitHub
-# release page job is the one with contents: write.
+# release.mikrosuite.com file names ARE the object keys (mikro naming). The
+# bucket name comes from the CLOUDFLARE_R2_BUCKET_NAME repo variable;
+# uploads authenticate with the CLOUDFLARE_API_TOKEN secret (EU
+# jurisdiction, --remote). The GitHub release page job is the one with
+# contents: write.
 #
 # NOTE: the first release (v0.2.0) is not cut yet. Cutting the tag is the
-# release; the Core manifest's per-platform pins are baked from the
-# SHA256SUMS.txt files afterwards (see EYE_MANIFEST.engine in molnos-core).
+# release; no pins are baked into molnos-core's EYE_MANIFEST.engine until
+# this lane has produced the SHA256SUMS.
+
 permissions:
   contents: read
   actions: read
@@ -37,12 +42,65 @@ on:
       - 'v*'
 
 jobs:
+  gate:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    outputs:
+      ci_run_id: ${{ steps.gate.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Preflight (tag matches MIKROINFER_VERSION)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -e
+          BARE="${TAG#v}"
+          HEADER=$(sed -n 's/^#define MIKROINFER_VERSION "\(.*\)"$/\1/p' src/main.c)
+          [ -n "$HEADER" ] || { echo "MIKROINFER_VERSION not found in src/main.c" >&2; exit 1; }
+          [ "$HEADER" = "$BARE" ] || { echo "version mismatch: tag $BARE vs MIKROINFER_VERSION \"$HEADER\"" >&2; exit 1; }
+          echo "tag $BARE matches MIKROINFER_VERSION"
+
+      - name: Wait for the branch CI run for this commit
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u
+          SHA="$GITHUB_SHA"
+          REPO="$GITHUB_REPOSITORY"
+          echo "gate: waiting for ci.yml on sha $SHA (repo $REPO)"
+          for i in $(seq 1 170); do
+            out=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&per_page=10" \
+              --jq '[.workflow_runs[] | select(.event=="push" or .event=="workflow_call")]
+                    | sort_by(.created_at) | (.[-1] // {})') || out='{}'
+            st=$(jq -r '.status // ""' <<< "$out")
+            cc=$(jq -r '.conclusion // ""' <<< "$out")
+            id=$(jq -r '.id // ""' <<< "$out")
+            if [ -z "$st" ]; then
+              echo "gate: attempt $i: no run found yet"
+            else
+              echo "gate: attempt $i: run=$id status=$st conclusion=${cc:-none}"
+              if [ "$st" = "completed" ]; then
+                if [ "$cc" = "success" ]; then
+                  echo "gate: CI green for $SHA — release may proceed (run $id)"
+                  echo "run_id=$id" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+                echo "gate: CI for $SHA concluded '$cc' — refusing to publish" >&2
+                exit 1
+              fi
+            fi
+            sleep 15
+          done
+          echo "gate: timed out waiting for CI on $SHA" >&2
+          exit 1
+
   linux:
-    runs-on: ubuntu-24.04
+    needs: gate
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-
       - name: Extract version from tag
         id: version
         run: |
@@ -50,66 +108,67 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Version: $VERSION"
 
-      - name: Install cross toolchain (aarch64)
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+      # the bytes ci.yml built, stripped and smoke-tested there — this lane
+      # republishes them verbatim (mikro pattern); downloads drop exec bits
+      - name: Download the CI-built x86_64 artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mikroinfer-x86_64-linux
+          path: out/x86_64
+          run-id: ${{ needs.gate.outputs.ci_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build x86_64 (static)
-        run: |
-          make
-          cp build/mikroinfer "mikroinfer_${{ steps.version.outputs.version }}_x86_64"
+      - name: Download the CI-built aarch64 artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: mikroinfer-aarch64-linux
+          path: out/aarch64
+          run-id: ${{ needs.gate.outputs.ci_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build aarch64 (static, cross)
-        run: |
-          make clean
-          make CC=aarch64-linux-gnu-gcc
-          cp build/mikroinfer "mikroinfer_${{ steps.version.outputs.version }}_aarch64.raw"
-          aarch64-linux-gnu-strip "mikroinfer_${{ steps.version.outputs.version }}_aarch64.raw"
-          mv "mikroinfer_${{ steps.version.outputs.version }}_aarch64.raw" "mikroinfer_${{ steps.version.outputs.version }}_aarch64"
+      - name: Restore exec bits
+        run: chmod +x out/x86_64/mikroinfer-x86_64 out/aarch64/mikroinfer-aarch64
 
-      - name: Smoke test x86_64 (version op)
-        run: |
-          printf '{"op":"version"}\n' | ./build/mikroinfer | grep -q "\"version\":\"${{ steps.version.outputs.version }}\""
+      - name: Version check (the x86_64 binary reports the tag)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./out/x86_64/mikroinfer-x86_64 --version | tee /dev/stderr | grep -qx "mikroinfer $VERSION"
 
       - name: Artifact sanity (both statically linked)
         run: |
-          file mikroinfer_*_x86_64 mikroinfer_*_aarch64
-          file mikroinfer_*_x86_64 | grep -q "x86-64.*statically linked"
-          file mikroinfer_*_aarch64 | grep -q "ARM aarch64.*statically linked"
-        # note: aarch64 cross strip runs above; x86_64 strip below
-
-      - name: Strip x86_64
-        run: strip mikroinfer_*_x86_64
+          file out/x86_64/mikroinfer-x86_64 out/aarch64/mikroinfer-aarch64
+          file out/x86_64/mikroinfer-x86_64 | grep -q "x86-64.*statically linked"
+          file out/aarch64/mikroinfer-aarch64 | grep -q "ARM aarch64.*statically linked"
 
       - name: Stage the release objects (versioned + latest) + SHA256SUMS
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir release
-          mv mikroinfer_${VERSION}_x86_64 mikroinfer_${VERSION}_aarch64 release/
-          cd release
-          gzip -9 -k mikroinfer_${VERSION}_x86_64
-          gzip -9 -k mikroinfer_${VERSION}_aarch64
-          cp mikroinfer_${VERSION}_x86_64     mikroinfer_latest_x86_64
-          cp mikroinfer_${VERSION}_x86_64.gz  mikroinfer_latest_x86_64.gz
-          cp mikroinfer_${VERSION}_aarch64    mikroinfer_latest_aarch64
-          cp mikroinfer_${VERSION}_aarch64.gz mikroinfer_latest_aarch64.gz
-          sha256sum mikroinfer_*_x86_64 mikroinfer_*_x86_64.gz mikroinfer_*_aarch64 mikroinfer_*_aarch64.gz > mikroinfer_${VERSION}_SHA256SUMS.txt
-          ls -lh
+          cp out/x86_64/mikroinfer-x86_64     release/mikroinfer_${VERSION}_x86_64
+          cp out/aarch64/mikroinfer-aarch64   release/mikroinfer_${VERSION}_aarch64
+          gzip -9 -k release/mikroinfer_${VERSION}_x86_64
+          gzip -9 -k release/mikroinfer_${VERSION}_aarch64
+          cp release/mikroinfer_${VERSION}_x86_64     release/mikroinfer_latest_x86_64
+          cp release/mikroinfer_${VERSION}_x86_64.gz  release/mikroinfer_latest_x86_64.gz
+          cp release/mikroinfer_${VERSION}_aarch64    release/mikroinfer_latest_aarch64
+          cp release/mikroinfer_${VERSION}_aarch64.gz release/mikroinfer_latest_aarch64.gz
+          (cd release && sha256sum mikroinfer_*_x86_64 mikroinfer_*_x86_64.gz mikroinfer_*_aarch64 mikroinfer_*_aarch64.gz > mikroinfer_${VERSION}_SHA256SUMS.txt)
+          ls -lh release
 
       - name: Upload the linux lane as a workflow artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: mikroinfer-linux-release
           path: release/*
-          retention-days: 7
+          retention-days: 30
 
   macos:
+    needs: gate
     runs-on: macos-26
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Extract version from tag
         id: version
@@ -145,27 +204,27 @@ jobs:
           ls -lh
 
       - name: Upload the macos lane as a workflow artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: mikroinfer-macos-release
           path: release/*
-          retention-days: 7
+          retention-days: 30
 
   publish:
     needs: [linux, macos]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - name: Download the linux lane
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: mikroinfer-linux-release
           path: release-linux
 
       - name: Download the macos lane
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: mikroinfer-macos-release
           path: release-macos
